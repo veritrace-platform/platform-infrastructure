@@ -42,12 +42,12 @@ up-tools: .env ## Start infrastructure plus developer tools (Kafka UI on :8085)
 
 .PHONY: tunnel
 tunnel: ## Public HTTPS URL for phone testing: TUNNEL_TARGET=http://gateway:8002 for the PWA (default: the API on :8000)
-	$(COMPOSE) --profile tunnel run --rm tunnel
+	$(COMPOSE) --profile tunnel run --rm --no-deps tunnel
 
 .PHONY: simulate
 simulate: .env ## Replay a scenario: SCENARIO=sustained-breach SSCC="<sscc> ..." [ARGS="--devices-per-shipment 2 --loop"]
 	$(if $(SSCC),,$(error SSCC is required, for example make simulate SSCC=089300010000000018))
-	$(COMPOSE) --profile simulator run --rm --build simulator run $(SCENARIO) $(addprefix --sscc ,$(SSCC)) $(ARGS)
+	$(COMPOSE) --profile simulator run --rm --build --no-deps simulator run $(SCENARIO) $(addprefix --sscc ,$(SSCC)) $(ARGS)
 
 .PHONY: simulate-list
 simulate-list: ## List the simulator's scenarios
@@ -59,20 +59,20 @@ simulator-check: ## Lint and test the simulator (needs uv)
 
 .PHONY: seed
 seed: .env ## Seed the demo companies, users, catalog, and lots through the APIs (idempotent)
-	$(COMPOSE) --profile demo run --rm --build demo seed
+	$(COMPOSE) --profile demo run --rm --build --no-deps demo seed
 
 .PHONY: demo
 demo: .env ## Run the M1 acceptance scenario against the running stack (about 5 minutes)
-	$(COMPOSE) --profile demo run --rm --build demo scenario
+	$(COMPOSE) --profile demo run --rm --build --no-deps demo scenario
 
 .PHONY: demo-evaluate
 demo-evaluate: .env ## Measure the excursion warnings on a synthetic journey: [SEED=7] [EPISODES=20] (about a minute)
-	$(COMPOSE) --profile demo run --rm --build demo evaluate --seed $(or $(SEED),7) --episodes $(or $(EPISODES),20)
+	$(COMPOSE) --profile demo run --rm --build --no-deps demo evaluate --seed $(or $(SEED),7) --episodes $(or $(EPISODES),20)
 
 .PHONY: demo-watch
 demo-watch: .env ## Print a demo account's notifications: ACCOUNT=admin@d7mart.example [SSCC="<sscc> ..."]
 	$(if $(ACCOUNT),,$(error ACCOUNT is required, for example make demo-watch ACCOUNT=admin@d7mart.example))
-	$(COMPOSE) --profile demo run --rm --build demo watch $(ACCOUNT) $(addprefix --sscc ,$(SSCC))
+	$(COMPOSE) --profile demo run --rm --build --no-deps demo watch $(ACCOUNT) $(addprefix --sscc ,$(SSCC))
 
 .PHONY: demo-accounts
 demo-accounts: .env ## List the demo accounts
