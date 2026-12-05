@@ -1,5 +1,5 @@
 # Demonstration kit. Build context: the repository root, because the kit uses the simulator package.
-FROM ghcr.io/astral-sh/uv:0.13.10 AS uv
+FROM ghcr.io/astral-sh/uv:0.13.13 AS uv
 
 FROM python:3.15.1-slim-trixie AS build
 COPY --from=uv /uv /usr/local/bin/uv
