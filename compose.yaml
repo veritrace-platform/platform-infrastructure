@@ -51,7 +51,7 @@ services:
 
   kafka:
     <<: *restart
-    image: apache/kafka:4.3.1
+    image: apache/kafka:4.4.0
     mem_limit: 1g
     environment:
       CLUSTER_ID: VnRyYWNlTG9jYWxEZXYwMQ
@@ -82,7 +82,7 @@ services:
       start_period: 15s
 
   kafka-init:
-    image: apache/kafka:4.3.1
+    image: apache/kafka:4.4.0
     mem_limit: 512m
     depends_on:
       kafka:
