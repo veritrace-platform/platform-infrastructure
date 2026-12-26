@@ -51,7 +51,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             case "scenario":
                 return scenario.run(_settings(api_url, password))
             case "evaluate":
-                return run_evaluation(_settings(api_url, password), args.seed, args.episodes, args.report)
+                return run_evaluation(
+                    _settings(api_url, password), args.seed, args.episodes, args.door_sensor, args.report
+                )
             case _:
                 return watch(api_url, password, args.email, args.sscc)
     except ValueError as err:
@@ -69,9 +71,11 @@ def _settings(api_url: str, password: str) -> scenario.Settings:
     )
 
 
-def run_evaluation(settings: scenario.Settings, seed_value: int, episodes: int, report: str | None) -> int:
+def run_evaluation(
+    settings: scenario.Settings, seed_value: int, episodes: int, door_sensor: bool, report: str | None
+) -> int:
     try:
-        result = evaluation.evaluate(settings, seed_value, episodes)
+        result = evaluation.evaluate(settings, seed_value, episodes, door_sensor)
     except (scenario.Failed, ApiError, TimeoutError, OSError) as err:
         print(f"The evaluation failed: {err}", file=sys.stderr)
         return 1
@@ -196,6 +200,9 @@ def _parser() -> argparse.ArgumentParser:
     evaluate_cmd.add_argument("--seed", type=int, default=7, help="seed of the journey (default 7)")
     evaluate_cmd.add_argument(
         "--episodes", type=int, default=20, help="episodes in the journey, about 25 minutes each (default 20)"
+    )
+    evaluate_cmd.add_argument(
+        "--door-sensor", action="store_true", help="let the device report the journey's door openings"
     )
     evaluate_cmd.add_argument("--report", help="also write the report as JSON to this file")
     watch_cmd = commands.add_parser("watch", help="print the notifications of a demo account")

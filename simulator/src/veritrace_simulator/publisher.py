@@ -13,6 +13,9 @@ import paho.mqtt.client as mqtt
 
 DEFAULT_PORT = 1883
 TIMEOUT_SECONDS = 10.0
+# How long a reading may wait for its acknowledgement: long enough for a broker that restarts, as a device that keeps
+# its readings until they are acknowledged would wait.
+ACK_TIMEOUT_SECONDS = 60.0
 
 
 class PublishError(RuntimeError):
@@ -39,8 +42,9 @@ def parse_broker_url(url: str) -> tuple[str, int]:
 
 
 class MqttPublisher:
-    """Publishes readings with QoS 1 and waits for each acknowledgement. The connection uses MQTT 3.1.1, which
-    the broker accepts from constrained devices."""
+    """Publishes readings with QoS 1 and waits for each acknowledgement. When the connection drops, the client connects
+    again and sends what was not acknowledged. The connection uses MQTT 3.1.1, which the broker accepts from constrained
+    devices."""
 
     def __init__(self, url: str, username: str, password: str) -> None:
         host, port = parse_broker_url(url)
@@ -53,6 +57,9 @@ class MqttPublisher:
         )
         self._client.username_pw_set(username, password)
         self._client.on_connect = self._on_connect
+        self._client.on_publish = self._on_publish
+        self._acknowledged: set[int] = set()
+        self._acknowledgement = threading.Condition()
         try:
             self._client.connect(host, port, keepalive=30)
         except OSError as err:
@@ -69,11 +76,18 @@ class MqttPublisher:
         self._reason = reason
         self._connected.set()
 
+    def _on_publish(self, _client: mqtt.Client, _userdata: Any, mid: int, _reason: Any, _props: Any) -> None:
+        with self._acknowledgement:
+            self._acknowledged.add(mid)
+            self._acknowledgement.notify_all()
+
     def publish(self, topic: str, payload: dict) -> None:
-        info = self._client.publish(topic, encode(payload), qos=1)
-        info.wait_for_publish(TIMEOUT_SECONDS)
-        if not info.is_published():
-            raise PublishError(f"the MQTT broker did not acknowledge a reading on {topic}")
+        # Without a connection the client keeps the message and sends it once it is connected again.
+        mid = self._client.publish(topic, encode(payload), qos=1).mid
+        with self._acknowledgement:
+            if not self._acknowledgement.wait_for(lambda: mid in self._acknowledged, ACK_TIMEOUT_SECONDS):
+                raise PublishError(f"the MQTT broker did not acknowledge a reading on {topic}")
+            self._acknowledged.discard(mid)
 
     def close(self) -> None:
         self._client.disconnect()

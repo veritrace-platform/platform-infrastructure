@@ -15,7 +15,9 @@ phases:
 def test_bundled_scenarios_load():
     names = scenario.bundled()
     assert names == [
+        "door-left-open",
         "door-opening",
+        "door-opening-sensor",
         "gradual-warming",
         "normal",
         "reefer-failure",
@@ -89,6 +91,10 @@ phases:
             "name: x\ninterval_seconds: 5\nroute: {from: {lat: 1, lng: 1}, via: [2], to: {lat: 0, lng: 0}}\n"
             "phases: [{duration_seconds: 5, temperature: 4}]",
             r"route.via\[0\] must be a mapping",
+        ),
+        (
+            "name: x\ninterval_seconds: 5\nphases: [{duration_seconds: 5, temperature: 4, door_open: true}]",
+            "needs a scenario with door_sensor",
         ),
         ("name: [x", "invalid YAML"),
     ],
