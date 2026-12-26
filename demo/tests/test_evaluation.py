@@ -37,6 +37,19 @@ def test_a_seed_builds_the_same_journey():
     assert evaluation.build(7, 20) != evaluation.build(8, 20)
 
 
+def test_a_door_sensor_changes_only_what_the_device_reports():
+    plain, sensor = evaluation.build(7, 20), evaluation.build(7, 20, door_sensor=True)
+    assert plain.episodes == sensor.episodes
+    temperatures = [
+        [(p.name, p.temperature_start, p.temperature_end) for p in j.scenario.phases] for j in (plain, sensor)
+    ]
+    assert temperatures[0] == temperatures[1]
+    assert not plain.scenario.door_sensor and not any(p.door_open for p in plain.scenario.phases)
+    opened = [p.name for p in sensor.scenario.phases if p.door_open]
+    assert len(opened) == sum(e.kind == "door opening" for e in sensor.episodes) > 0
+    assert all(name.endswith("door open") for name in opened)
+
+
 @pytest.mark.parametrize("seed", range(10))
 def test_episodes_breach_exactly_when_expected(seed):
     journey = evaluation.build(seed, 20)

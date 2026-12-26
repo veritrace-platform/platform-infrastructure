@@ -7,13 +7,20 @@ A scenario file is YAML:
     interval_seconds: 5          # one reading per device per interval
     humidity_percent: 62         # omit or null for devices without a humidity sensor
     jitter_celsius: 0.1          # standard deviation of the noise added to each temperature
-    route:                       # positions move from one point to the other over the scenario
+    door_sensor: true            # devices report the state of the door; omit for devices without a door sensor
+    route:                       # positions move along the route at a constant speed over the scenario
       from: {lat: 10.7627, lng: 106.7429}
+      via:                       # optional points on the way
+        - {lat: 10.7535, lng: 106.7409}
       to: {lat: 10.7296, lng: 106.7188}
     phases:
       - name: pre-cooled
         duration_seconds: 60
         temperature: 4.5         # constant, or {start: 9.5, end: 11.0} for a linear change
+      - name: unloading
+        duration_seconds: 120
+        temperature: {start: 4.5, end: 6.0}
+        door_open: true          # needs a door sensor
       - name: sensor offline
         duration_seconds: 20
         silent: true             # no readings during the phase
@@ -21,17 +28,34 @@ A scenario file is YAML:
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from importlib import resources
 from importlib.resources.abc import Traversable
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
 import yaml
 
-# Default route: a cold store and a store hub in Ho Chi Minh City.
-DEFAULT_FROM = (10.7627, 106.7429)
-DEFAULT_TO = (10.7296, 106.7188)
+# Default route: by road from a cold store to a store hub in Ho Chi Minh City (geometry © OpenStreetMap contributors).
+DEFAULT_ROUTE = (
+    (10.7627, 106.7429),
+    (10.7615, 106.7433),
+    (10.7596, 106.7458),
+    (10.7535, 106.7409),
+    (10.7532, 106.7400),
+    (10.7527, 106.7265),
+    (10.7517, 106.7242),
+    (10.7504, 106.7230),
+    (10.7491, 106.7222),
+    (10.7474, 106.7218),
+    (10.7375, 106.7216),
+    (10.7345, 106.7213),
+    (10.7320, 106.7201),
+    (10.7303, 106.7181),
+    (10.7296, 106.7188),
+)
 
 
 class ScenarioError(ValueError):
@@ -51,6 +75,7 @@ class Phase:
     temperature_start: float
     temperature_end: float
     silent: bool = False
+    door_open: bool = False
 
     def temperature_at(self, elapsed: float) -> float:
         """Return the temperature elapsed seconds into the phase, before noise."""
@@ -65,13 +90,30 @@ class Scenario:
     interval_seconds: float
     humidity_percent: float | None
     jitter_celsius: float
-    origin: Point
-    destination: Point
+    route: tuple[Point, ...]
     phases: tuple[Phase, ...]
+    door_sensor: bool = False
 
     @property
     def duration_seconds(self) -> float:
         return sum(p.duration_seconds for p in self.phases)
+
+    def position_at(self, progress: float) -> Point:
+        """Return the position after a fraction of the route's length, from 0 to 1."""
+        legs = list(pairwise(self.route))
+        lengths = [_length(a, b) for a, b in legs]
+        remaining = min(max(progress, 0.0), 1.0) * sum(lengths)
+        for (a, b), length in zip(legs, lengths, strict=True):
+            if length > 0 and remaining <= length:
+                fraction = remaining / length
+                return Point(a.lat + (b.lat - a.lat) * fraction, a.lng + (b.lng - a.lng) * fraction)
+            remaining -= length
+        return self.route[-1]
+
+
+def _length(a: Point, b: Point) -> float:
+    """Return the length of a leg in degrees of latitude; a flat-earth estimate is enough within a city."""
+    return math.hypot(b.lat - a.lat, (b.lng - a.lng) * math.cos(math.radians((a.lat + b.lat) / 2)))
 
 
 def _bundled_dir() -> Traversable:
@@ -106,7 +148,16 @@ def parse(text: str) -> Scenario:
     _only(
         doc,
         "scenario",
-        {"name", "description", "interval_seconds", "humidity_percent", "jitter_celsius", "route", "phases"},
+        {
+            "name",
+            "description",
+            "interval_seconds",
+            "humidity_percent",
+            "jitter_celsius",
+            "door_sensor",
+            "route",
+            "phases",
+        },
     )
 
     name = _require(doc, "name", str, "scenario")
@@ -117,29 +168,38 @@ def parse(text: str) -> Scenario:
     jitter = doc.get("jitter_celsius", 0.1)
     if not _number(jitter) or jitter < 0:
         raise ScenarioError("jitter_celsius must be a number of at least 0")
+    door_sensor = _flag(doc, "door_sensor", "scenario")
 
-    origin, destination = Point(*DEFAULT_FROM), Point(*DEFAULT_TO)
+    points = tuple(Point(*p) for p in DEFAULT_ROUTE)
     if "route" in doc:
         route = doc["route"]
         if not isinstance(route, dict):
             raise ScenarioError("route must be a mapping with from and to")
-        _only(route, "route", {"from", "to"})
-        origin = _point(_require(route, "from", dict, "route"), "route.from")
-        destination = _point(_require(route, "to", dict, "route"), "route.to")
+        _only(route, "route", {"from", "via", "to"})
+        via = route.get("via", [])
+        if not isinstance(via, list):
+            raise ScenarioError("route.via must be a list of points")
+        points = (
+            _point(_require(route, "from", dict, "route"), "route.from"),
+            *(_point(p, f"route.via[{i}]") for i, p in enumerate(via)),
+            _point(_require(route, "to", dict, "route"), "route.to"),
+        )
 
     raw_phases = _require(doc, "phases", list, "scenario")
     if not raw_phases:
         raise ScenarioError("phases must not be empty")
     phases = tuple(_phase(p, i) for i, p in enumerate(raw_phases))
+    if not door_sensor and any(p.door_open for p in phases):
+        raise ScenarioError("a phase with door_open needs a scenario with door_sensor: true")
     return Scenario(
         name=name,
         description=doc.get("description", ""),
         interval_seconds=float(interval),
         humidity_percent=None if humidity is None else float(humidity),
         jitter_celsius=float(jitter),
-        origin=origin,
-        destination=destination,
+        route=points,
         phases=phases,
+        door_sensor=door_sensor,
     )
 
 
@@ -147,12 +207,11 @@ def _phase(raw: Any, index: int) -> Phase:
     where = f"phases[{index}]"
     if not isinstance(raw, dict):
         raise ScenarioError(f"{where} must be a mapping")
-    _only(raw, where, {"name", "duration_seconds", "temperature", "silent"})
+    _only(raw, where, {"name", "duration_seconds", "temperature", "silent", "door_open"})
     name = raw.get("name", f"phase {index + 1}")
     duration = _positive(_require(raw, "duration_seconds", (int, float), where), f"{where}.duration_seconds")
-    silent = raw.get("silent", False)
-    if not isinstance(silent, bool):
-        raise ScenarioError(f"{where}.silent must be true or false")
+    silent = _flag(raw, "silent", where)
+    door_open = _flag(raw, "door_open", where)
     temperature = raw.get("temperature")
     if temperature is None and silent:
         start = end = 0.0
@@ -167,16 +226,25 @@ def _phase(raw: Any, index: int) -> Phase:
     for value in (start, end):
         if not -50 <= value <= 80:
             raise ScenarioError(f"{where}.temperature must stay within -50…80 °C, the range devices may report")
-    return Phase(str(name), float(duration), float(start), float(end), silent)
+    return Phase(str(name), float(duration), float(start), float(end), silent, door_open)
 
 
-def _point(raw: dict, where: str) -> Point:
+def _point(raw: Any, where: str) -> Point:
+    if not isinstance(raw, dict):
+        raise ScenarioError(f"{where} must be a mapping with lat and lng")
     _only(raw, where, {"lat", "lng"})
     lat = _require(raw, "lat", (int, float), where)
     lng = _require(raw, "lng", (int, float), where)
     if not (-90 <= lat <= 90 and -180 <= lng <= 180):
         raise ScenarioError(f"{where} is not a WGS-84 coordinate")
     return Point(float(lat), float(lng))
+
+
+def _flag(doc: dict, key: str, where: str) -> bool:
+    value = doc.get(key, False)
+    if not isinstance(value, bool):
+        raise ScenarioError(f"{where}.{key} must be true or false")
+    return value
 
 
 def _number(value: Any) -> bool:

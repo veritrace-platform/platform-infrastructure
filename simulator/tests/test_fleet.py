@@ -62,6 +62,23 @@ def test_door_opening_stays_within_the_bounds():
     assert max(p["temperature_c"] for p in payloads) > 6.5
 
 
+def test_door_state_is_reported_only_with_a_door_sensor():
+    assert not any("door_open" in p for p in readings("door-opening"))
+    payloads = readings("door-opening-sensor")
+    assert all(isinstance(p["door_open"], bool) for p in payloads)
+    assert longest_excursion(payloads) == 0
+    # The load warms while the door is open, and only then.
+    opened = [p["temperature_c"] for p in payloads if p["door_open"]]
+    assert opened[-1] - opened[0] > 2
+
+
+def test_door_left_open_breaches_while_the_door_is_open():
+    payloads = readings("door-left-open")
+    assert longest_excursion(payloads) >= CONFIRM_SECONDS
+    assert next(p["door_open"] for p in payloads if p["temperature_c"] > T_MAX)
+    assert not payloads[-1]["door_open"]
+
+
 def test_gradual_warming_builds_up_to_a_breach():
     payloads = readings("gradual-warming")
     assert longest_excursion(payloads) >= CONFIRM_SECONDS

@@ -1,0 +1,22 @@
+# For 2–8 °C goods. The same door opening as door-opening, reported by a device with a door sensor. The open door
+# explains the rise, and the door is closed before 8 °C is a minute away, so no warning is issued.
+name: door-opening-sensor
+description: A door opening that the door sensor reports; the door is closed in time, so nothing is warned.
+interval_seconds: 5
+humidity_percent: 70
+jitter_celsius: 0.1
+door_sensor: true
+phases:
+  - name: holding
+    duration_seconds: 180
+    temperature: 4.5
+  - name: door open
+    duration_seconds: 160
+    temperature: {start: 4.5, end: 6.9}
+    door_open: true
+  - name: door closed
+    duration_seconds: 180
+    temperature: {start: 6.9, end: 4.5}
+  - name: holding again
+    duration_seconds: 180
+    temperature: 4.5

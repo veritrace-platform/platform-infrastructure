@@ -1,4 +1,4 @@
-# Ingestion service: reads every device topic (shared subscription).
+# Ingestion service: reads every device topic.
 user telemetry-ingest
 topic read veritrace/v1/devices/+/telemetry
 topic read $SYS/#

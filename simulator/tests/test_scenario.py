@@ -15,7 +15,9 @@ phases:
 def test_bundled_scenarios_load():
     names = scenario.bundled()
     assert names == [
+        "door-left-open",
         "door-opening",
+        "door-opening-sensor",
         "gradual-warming",
         "normal",
         "reefer-failure",
@@ -62,7 +64,7 @@ phases:
     ramp, gap = loaded.phases
     assert [ramp.temperature_at(t) for t in (0, 5, 10, 20, 30)] == [2, 4, 6, 10, 10]
     assert gap.silent
-    assert (loaded.origin.lat, loaded.destination.lng) == (10, 107)
+    assert (loaded.route[0].lat, loaded.route[-1].lng) == (10, 107)
 
 
 @pytest.mark.parametrize(
@@ -85,9 +87,40 @@ phases:
             "phases: [{duration_seconds: 5, temperature: 4}]",
             "not a WGS-84",
         ),
+        (
+            "name: x\ninterval_seconds: 5\nroute: {from: {lat: 1, lng: 1}, via: [2], to: {lat: 0, lng: 0}}\n"
+            "phases: [{duration_seconds: 5, temperature: 4}]",
+            r"route.via\[0\] must be a mapping",
+        ),
+        (
+            "name: x\ninterval_seconds: 5\nphases: [{duration_seconds: 5, temperature: 4, door_open: true}]",
+            "needs a scenario with door_sensor",
+        ),
         ("name: [x", "invalid YAML"),
     ],
 )
 def test_invalid_scenarios(document, message):
     with pytest.raises(ScenarioError, match=message):
         parse(document)
+
+
+def test_positions_follow_the_points_on_the_way_at_a_constant_speed():
+    loaded = parse(
+        "name: x\ninterval_seconds: 5\n"
+        "route: {from: {lat: 0, lng: 0}, via: [{lat: 0.01, lng: 0}], to: {lat: 0.01, lng: 0.03}}\n"
+        "phases: [{duration_seconds: 5, temperature: 4}]"
+    )
+    positions = [loaded.position_at(p) for p in (0, 0.125, 0.25, 0.5, 1)]
+    assert [(round(p.lat, 4), round(p.lng, 4)) for p in positions] == [
+        (0, 0),
+        (0.005, 0),
+        (0.01, 0),
+        (0.01, 0.01),
+        (0.01, 0.03),
+    ]
+
+
+def test_default_route_runs_from_the_cold_store_to_the_store_hub():
+    loaded = parse("name: x\ninterval_seconds: 5\nphases: [{duration_seconds: 5, temperature: 4}]")
+    start, end = loaded.position_at(0), loaded.position_at(1)
+    assert (start.lat, start.lng, end.lat, end.lng) == (10.7627, 106.7429, 10.7296, 106.7188)

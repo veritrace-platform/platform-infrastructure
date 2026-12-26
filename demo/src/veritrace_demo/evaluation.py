@@ -74,16 +74,18 @@ class Journey:
         return self.scenario.duration_seconds
 
 
-def build(seed_value: int, episodes: int) -> Journey:
-    """Build the journey of a seed: a steady start, then episodes, each followed by a steady stretch."""
+def build(seed_value: int, episodes: int, door_sensor: bool = False) -> Journey:
+    """Build the journey of a seed: a steady start, then episodes, each followed by a steady stretch. With a door sensor
+    the device reports the door openings; the temperatures are the same, so two runs of a seed can be compared."""
     rng = random.Random(seed_value)
     phases: list[scenarios.Phase] = []
     elapsed = 0.0
 
-    def add(name: str, minutes: float, start: float, end: float | None = None) -> None:
+    def add(name: str, minutes: float, start: float, end: float | None = None, *, door_open: bool = False) -> None:
         nonlocal elapsed
         seconds = round(minutes * 60 / INTERVAL_SECONDS) * INTERVAL_SECONDS
-        phases.append(scenarios.Phase(name, seconds, round(start, 2), round(start if end is None else end, 2)))
+        last = start if end is None else end
+        phases.append(scenarios.Phase(name, seconds, round(start, 2), round(last, 2), door_open=door_open))
         elapsed += seconds
 
     level = rng.uniform(3.8, 5.2)
@@ -105,7 +107,7 @@ def build(seed_value: int, episodes: int) -> Journey:
                 add(f"{n}: recovering", rng.uniform(2, 4), peak, level)
             case "door opening":
                 peak, slope = rng.uniform(6.3, 7.6), rng.uniform(0.6, 1.2)
-                add(f"{n}: door open", (peak - level) / slope, level, peak)
+                add(f"{n}: door open", (peak - level) / slope, level, peak, door_open=door_sensor)
                 add(f"{n}: door closed", (peak - level) / rng.uniform(0.6, 1.2), peak, level)
             case "slow drift":
                 top = min(level + rng.uniform(1.0, 2.0), 7.0)
@@ -124,9 +126,9 @@ def build(seed_value: int, episodes: int) -> Journey:
         interval_seconds=INTERVAL_SECONDS,
         humidity_percent=65,
         jitter_celsius=JITTER_CELSIUS,
-        origin=scenarios.Point(f.ORIGIN.latitude, f.ORIGIN.longitude),
-        destination=scenarios.Point(f.DESTINATION.latitude, f.DESTINATION.longitude),
+        route=tuple(scenarios.Point(*point) for point in scenarios.DEFAULT_ROUTE),
         phases=tuple(phases),
+        door_sensor=door_sensor,
     )
     if scenario.duration_seconds > MAX_JOURNEY_SECONDS:
         raise ValueError(f"{episodes} episodes make a journey longer than {MAX_JOURNEY_SECONDS // 3600} hours")
@@ -143,9 +145,11 @@ class Outcome:
     lead_time_seconds: int | None
 
 
-def evaluate(settings: Settings, seed_value: int, episodes: int, out: Callable[[str], None] = print) -> dict:
+def evaluate(
+    settings: Settings, seed_value: int, episodes: int, door_sensor: bool = False, out: Callable[[str], None] = print
+) -> dict:
     """Run the evaluation and return its report."""
-    journey = build(seed_value, episodes)
+    journey = build(seed_value, episodes, door_sensor)
     api = Api(settings.api_url)
     try:
         return _run(api, settings, journey, seed_value, out)
@@ -205,6 +209,7 @@ def _run(api: Api, s: Settings, journey: Journey, seed_value: int, out: Callable
 
     report = {
         "seed": seed_value,
+        "door_sensor": journey.scenario.door_sensor,
         "sscc": sscc,
         "journey_hours": round(hours, 2),
         "readings": int(journey.duration_seconds / INTERVAL_SECONDS),
@@ -285,7 +290,8 @@ def summary(journey: Journey, outcomes: list[Outcome], p: dict, exposure: dict, 
     lines = [
         "",
         f"Forecast evaluation — seed {seed_value}, {len(journey.episodes)} episodes, "
-        f"{journey.duration_seconds / 3600:.1f} h of device time",
+        f"{journey.duration_seconds / 3600:.1f} h of device time, "
+        f"{'with' if journey.scenario.door_sensor else 'without'} a door sensor",
         "  Episodes:  " + ", ".join(f"{n} {k}" for k, n in kinds.most_common()),
         f"  Breaches:  {expected} episodes; {p['incidents']['count']} incidents recorded, "
         f"{p['incidents']['warned']} of them warned",

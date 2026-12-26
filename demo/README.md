@@ -106,10 +106,12 @@ passes through MQTT, Kafka, and the detector in seconds, cancels the shipment, a
 measured: warnings by outcome, precision, recall, lead times, the error of the predicted excursion times, one line
 per episode, and the thermal exposure. It fails if an episode's breaches differ from what the journey holds.
 
-The journey depends only on `SEED`, so a run can be repeated after a change and the two compared:
-`make demo-evaluate SEED=11 EPISODES=30`. On the host, `uv run veritrace-demo evaluate --report report.json` also
-writes the report as JSON. Nobody acts on a warning in a simulation, so the precision measured here is exact; in
-operation it is a lower bound, because a warning that someone acts on is cleared.
+The journey depends only on `SEED`, so a run can be repeated after a change and the two compared: `make
+demo-evaluate SEED=11 EPISODES=30`. With `ARGS=--door-sensor` the devices report the door of the same journey,
+which shows what a door sensor is worth: the warnings then know why the load warms. On the host, `uv run
+veritrace-demo evaluate --report report.json` also writes the report as JSON. Nobody acts on a warning in a
+simulation, so the precision measured here is exact; in operation it is a lower bound, because a warning that
+someone acts on is cleared.
 
 ## Presenting live
 

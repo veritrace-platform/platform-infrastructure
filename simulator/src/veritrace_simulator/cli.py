@@ -1,8 +1,9 @@
-"""Command line: replays a scenario for a fleet of devices.
+"""Command line: replays a scenario for a fleet of devices, or steers one with keys.
 
     veritrace-simulator list
     veritrace-simulator run sustained-breach --sscc 089300010000000018 [--devices-per-shipment 2] [--loop]
     veritrace-simulator run reefer-failure --sscc 089300010000000018 --backdate 4h30m
+    veritrace-simulator live --sscc 089300010000000018
 
 The broker connection comes from MQTT_URL (default mqtt://localhost:1883), MQTT_USERNAME (default
 fleet-simulator), and MQTT_PASSWORD.
@@ -21,6 +22,7 @@ import time
 from collections.abc import Callable, Sequence
 from types import FrameType
 
+from veritrace_simulator import live
 from veritrace_simulator import scenario as scenarios
 from veritrace_simulator.fleet import devices_for, timeline
 from veritrace_simulator.publisher import MqttPublisher, PrintPublisher, Publisher, PublishError
@@ -38,6 +40,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         for name in scenarios.bundled():
             print(f"{name:20} {scenarios.load(name).description}")
         return 0
+
+    if args.command == "live":
+        return _live(args)
 
     try:
         scenario = scenarios.load(args.scenario)
@@ -64,6 +69,32 @@ def main(argv: Sequence[str] | None = None) -> int:
             realtime=not args.dry_run,
             backdate_seconds=args.backdate,
         )
+    except PublishError as err:
+        log.error("%s", err)
+        return 1
+    finally:
+        publisher.close()
+
+
+def _live(args: argparse.Namespace) -> int:
+    if not sys.stdin.isatty():
+        log.error("live mode reads keys, so it needs a terminal")
+        return 2
+    route = scenarios.load("normal")
+    try:
+        devices = devices_for(args.sscc, args.devices_per_shipment, args.interval, seed=None)
+        publisher = _mqtt_publisher()
+    except ValueError as err:
+        log.error("%s", err)
+        return 2
+    except PublishError as err:
+        log.error("%s", err)
+        return 1
+    stop = threading.Event()
+    _on_signals(stop.set)
+    try:
+        with live.keyboard() as read_key:
+            return live.run(devices, publisher, stop, read_key, interval_seconds=args.interval, route=route)
     except PublishError as err:
         log.error("%s", err)
         return 1
@@ -158,7 +189,24 @@ def _parser() -> argparse.ArgumentParser:
         help="start this long ago, such as 90s, 20m, or 4h30m: due readings are published at once (at most 23h)",
     )
     run.add_argument("--dry-run", action="store_true", help="print the readings at once instead of publishing them")
+    live_cmd = commands.add_parser("live", help="report on shipments while keys switch faults on and off")
+    live_cmd.add_argument("--sscc", action="append", required=True, help="SSCC of a shipment to report on; repeatable")
+    live_cmd.add_argument("--devices-per-shipment", type=int, default=1, help="devices on each shipment (default 1)")
+    live_cmd.add_argument(
+        "--interval", type=interval, default=5.0, help="seconds between readings, from 1 to 10 (default 5)"
+    )
     return parser
+
+
+def interval(text: str) -> float:
+    """Parse the seconds between readings. A gap of more than 15 seconds would end every episode."""
+    try:
+        seconds = float(text)
+    except ValueError:
+        seconds = 0.0
+    if not 1 <= seconds <= 10:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a number of seconds from 1 to 10")
+    return seconds
 
 
 def duration(text: str) -> float:
