@@ -24,7 +24,7 @@ x-hardened: &hardened
 services:
   postgres:
     <<: *restart
-    image: timescale/timescaledb:2.32.0-pg18
+    image: timescale/timescaledb:2.32.3-pg18
     mem_limit: 1g
     environment:
       POSTGRES_USER: postgres
@@ -115,7 +115,7 @@ services:
 
   redis:
     <<: *restart
-    image: redis:8.10.3-alpine
+    image: redis:8.12.2-alpine
     mem_limit: 256m
     command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?}"]
     environment:
@@ -317,7 +317,7 @@ services:
 
   tunnel:
     profiles: ["tunnel"]
-    image: cloudflare/cloudflared:2026.11.1
+    image: cloudflare/cloudflared:2026.12.1
     mem_limit: 128m
     command: ["tunnel", "--no-autoupdate", "--url", "${TUNNEL_TARGET:-http://gateway:8000}"]
     extra_hosts:
