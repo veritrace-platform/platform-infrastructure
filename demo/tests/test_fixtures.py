@@ -2,7 +2,7 @@ import math
 import re
 
 from veritrace_simulator.gs1 import check_digit
-from veritrace_simulator.scenario import DEFAULT_FROM, DEFAULT_TO
+from veritrace_simulator.scenario import DEFAULT_ROUTE
 
 from veritrace_demo import fixtures as f
 
@@ -75,5 +75,5 @@ def test_the_scenario_cast():
 
 def test_simulated_readings_travel_from_origin_to_destination():
     # The simulator's default route starts in the origin's geo-fence and ends in the destination's.
-    assert meters(*DEFAULT_FROM, f.ORIGIN.latitude, f.ORIGIN.longitude) < f.ORIGIN.geo_fence_radius_meters
-    assert meters(*DEFAULT_TO, f.DESTINATION.latitude, f.DESTINATION.longitude) < f.DESTINATION.geo_fence_radius_meters
+    assert meters(*DEFAULT_ROUTE[0], f.ORIGIN.latitude, f.ORIGIN.longitude) < f.ORIGIN.geo_fence_radius_meters
+    assert meters(*DEFAULT_ROUTE[-1], f.DESTINATION.latitude, f.DESTINATION.longitude) < f.DESTINATION.geo_fence_radius_meters
