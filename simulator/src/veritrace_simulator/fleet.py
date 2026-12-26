@@ -68,9 +68,7 @@ def timeline(scenario: Scenario, devices: list[Device], start_ms: int) -> Iterat
         if phase.silent:
             yield Tick(elapsed, phase.name, ())
             continue
-        progress = elapsed / duration
-        lat = scenario.origin.lat + (scenario.destination.lat - scenario.origin.lat) * progress
-        lng = scenario.origin.lng + (scenario.destination.lng - scenario.origin.lng) * progress
+        position = scenario.position_at(elapsed / duration)
         messages = []
         for device in devices:
             temperature = phase.temperature_at(phase_elapsed) + device.rng.gauss(0, scenario.jitter_celsius)
@@ -82,8 +80,8 @@ def timeline(scenario: Scenario, devices: list[Device], start_ms: int) -> Iterat
             if scenario.humidity_percent is not None:
                 humidity = scenario.humidity_percent + device.rng.gauss(0, 1.0)
                 payload["humidity_pct"] = round(min(max(humidity, 0.0), 100.0), 1)
-            payload["lat"] = round(lat, 6)
-            payload["lng"] = round(lng, 6)
+            payload["lat"] = round(position.lat, 6)
+            payload["lng"] = round(position.lng, 6)
             messages.append(Message(device, payload))
         yield Tick(elapsed, phase.name, tuple(messages))
 
