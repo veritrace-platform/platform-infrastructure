@@ -75,5 +75,6 @@ def test_the_scenario_cast():
 
 def test_simulated_readings_travel_from_origin_to_destination():
     # The simulator's default route starts in the origin's geo-fence and ends in the destination's.
-    assert meters(*DEFAULT_ROUTE[0], f.ORIGIN.latitude, f.ORIGIN.longitude) < f.ORIGIN.geo_fence_radius_meters
-    assert meters(*DEFAULT_ROUTE[-1], f.DESTINATION.latitude, f.DESTINATION.longitude) < f.DESTINATION.geo_fence_radius_meters
+    start, end = DEFAULT_ROUTE[0], DEFAULT_ROUTE[-1]
+    assert meters(*start, f.ORIGIN.latitude, f.ORIGIN.longitude) < f.ORIGIN.geo_fence_radius_meters
+    assert meters(*end, f.DESTINATION.latitude, f.DESTINATION.longitude) < f.DESTINATION.geo_fence_radius_meters

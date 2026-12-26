@@ -124,8 +124,7 @@ def build(seed_value: int, episodes: int) -> Journey:
         interval_seconds=INTERVAL_SECONDS,
         humidity_percent=65,
         jitter_celsius=JITTER_CELSIUS,
-        origin=scenarios.Point(f.ORIGIN.latitude, f.ORIGIN.longitude),
-        destination=scenarios.Point(f.DESTINATION.latitude, f.DESTINATION.longitude),
+        route=tuple(scenarios.Point(*point) for point in scenarios.DEFAULT_ROUTE),
         phases=tuple(phases),
     )
     if scenario.duration_seconds > MAX_JOURNEY_SECONDS:
