@@ -1,0 +1,23 @@
+# For 2–8 °C goods, with a door sensor. The door is left open: the load warms 0.9 °C per minute and passes 8 °C after
+# about four minutes. The warning comes about a minute before that and names the open door; the breach follows because
+# nobody closes it.
+name: door-left-open
+description: The door sensor reports a door left open; warned about a minute before the breach.
+interval_seconds: 5
+humidity_percent: 75
+jitter_celsius: 0.1
+door_sensor: true
+phases:
+  - name: holding
+    duration_seconds: 180
+    temperature: 4.5
+  - name: door open
+    duration_seconds: 360
+    temperature: {start: 4.5, end: 9.9}
+    door_open: true
+  - name: door closed
+    duration_seconds: 240
+    temperature: {start: 9.9, end: 4.5}
+  - name: holding again
+    duration_seconds: 120
+    temperature: 4.5

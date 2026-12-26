@@ -49,6 +49,11 @@ simulate: .env ## Replay a scenario: SCENARIO=sustained-breach SSCC="<sscc> ..."
 	$(if $(SSCC),,$(error SSCC is required, for example make simulate SSCC=089300010000000018))
 	$(COMPOSE) --profile simulator run --rm --build --no-deps simulator run $(SCENARIO) $(addprefix --sscc ,$(SSCC)) $(ARGS)
 
+.PHONY: simulate-live
+simulate-live: .env ## Report on a shipment while keys switch faults on and off: SSCC="<sscc> ..."
+	$(if $(SSCC),,$(error SSCC is required, for example make simulate-live SSCC=089300010000000018))
+	$(COMPOSE) --profile simulator run --rm --build --no-deps simulator live $(addprefix --sscc ,$(SSCC)) $(ARGS)
+
 .PHONY: simulate-list
 simulate-list: ## List the simulator's scenarios
 	$(COMPOSE) --profile simulator run --rm --build --no-deps simulator list
@@ -66,8 +71,8 @@ demo: .env ## Run the M1 acceptance scenario against the running stack (about 5 
 	$(COMPOSE) --profile demo run --rm --build --no-deps demo scenario
 
 .PHONY: demo-evaluate
-demo-evaluate: .env ## Measure the excursion warnings on a synthetic journey: [SEED=7] [EPISODES=20] (about a minute)
-	$(COMPOSE) --profile demo run --rm --build --no-deps demo evaluate --seed $(or $(SEED),7) --episodes $(or $(EPISODES),20)
+demo-evaluate: .env ## Measure the excursion warnings on a synthetic journey: [SEED=7] [EPISODES=20] [ARGS=--door-sensor] (about a minute)
+	$(COMPOSE) --profile demo run --rm --build --no-deps demo evaluate --seed $(or $(SEED),7) --episodes $(or $(EPISODES),20) $(ARGS)
 
 .PHONY: demo-watch
 demo-watch: .env ## Print a demo account's notifications: ACCOUNT=admin@d7mart.example [SSCC="<sscc> ..."]

@@ -7,7 +7,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 
 from veritrace_simulator.gs1 import valid_sscc
-from veritrace_simulator.scenario import Phase, Scenario
+from veritrace_simulator.scenario import Phase, Point, Scenario
 
 TOPIC = "veritrace/v1/devices/{device_id}/telemetry"
 
@@ -58,6 +58,34 @@ class Tick:
     messages: tuple[Message, ...]
 
 
+def reading(
+    device: Device,
+    tick_ms: int,
+    celsius: float,
+    position: Point,
+    *,
+    jitter_celsius: float,
+    humidity_percent: float | None,
+    door_open: bool | None,
+) -> Message:
+    """Return what a device reports at a tick, with sensor noise. Humidity and door state are left out for a device
+    without that sensor."""
+    temperature = celsius + device.rng.gauss(0, jitter_celsius)
+    payload = {
+        "sscc": device.sscc,
+        "ts": tick_ms - device.lead_ms,
+        "temperature_c": round(min(max(temperature, -50.0), 80.0), 2),
+    }
+    if humidity_percent is not None:
+        humidity = humidity_percent + device.rng.gauss(0, 1.0)
+        payload["humidity_pct"] = round(min(max(humidity, 0.0), 100.0), 1)
+    if door_open is not None:
+        payload["door_open"] = door_open
+    payload["lat"] = round(position.lat, 6)
+    payload["lng"] = round(position.lng, 6)
+    return Message(device, payload)
+
+
 def timeline(scenario: Scenario, devices: list[Device], start_ms: int) -> Iterator[Tick]:
     """Yield the scenario's ticks, one per interval. A silent phase yields ticks without messages."""
     duration = scenario.duration_seconds
@@ -71,18 +99,17 @@ def timeline(scenario: Scenario, devices: list[Device], start_ms: int) -> Iterat
         position = scenario.position_at(elapsed / duration)
         messages = []
         for device in devices:
-            temperature = phase.temperature_at(phase_elapsed) + device.rng.gauss(0, scenario.jitter_celsius)
-            payload = {
-                "sscc": device.sscc,
-                "ts": start_ms + int(elapsed * 1000) - device.lead_ms,
-                "temperature_c": round(min(max(temperature, -50.0), 80.0), 2),
-            }
-            if scenario.humidity_percent is not None:
-                humidity = scenario.humidity_percent + device.rng.gauss(0, 1.0)
-                payload["humidity_pct"] = round(min(max(humidity, 0.0), 100.0), 1)
-            payload["lat"] = round(position.lat, 6)
-            payload["lng"] = round(position.lng, 6)
-            messages.append(Message(device, payload))
+            messages.append(
+                reading(
+                    device,
+                    start_ms + int(elapsed * 1000),
+                    phase.temperature_at(phase_elapsed),
+                    position,
+                    jitter_celsius=scenario.jitter_celsius,
+                    humidity_percent=scenario.humidity_percent,
+                    door_open=phase.door_open if scenario.door_sensor else None,
+                )
+            )
         yield Tick(elapsed, phase.name, tuple(messages))
 
 
